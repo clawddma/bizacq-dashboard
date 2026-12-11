@@ -6,7 +6,7 @@ OUT = '/workspace/bizacq-preview'
 data = json.load(open('/workspace/bizacq-dashboard-work/bizacq-dashboard/plataforma/public/data/plataforma.json'))
 if not MOCK_API:
     import urllib.request
-    data = json.load(urllib.request.urlopen(BASE + '/api/listings'))
+    data = json.load(urllib.request.urlopen(urllib.request.Request(BASE + '/api/listings', headers={'User-Agent': 'Mozilla/5.0 e2e-bizacq'})))
 res = {'console_errors': [], 'http_errors': [], 'checks': {}}
 def ok(name, cond, info=''):
     res['checks'][name] = {'ok': bool(cond), 'info': info}
