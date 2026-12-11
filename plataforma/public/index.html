@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>BizAcq · Plataforma de adquisiciones · Texas y Florida</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./app.css?v=2026-12-11">
+</head>
+<body>
+<header class="top">
+  <div class="top-in">
+    <div>
+      <div class="brand">BizAcq <span>· Plataforma de adquisiciones</span></div>
+      <div class="sub">Texas y Florida · cifras en USD tal como las publica cada ficha · <span id="freshness">cargando…</span></div>
+    </div>
+    <button class="btn ghost" id="copyLink" type="button" aria-label="Copiar enlace con los filtros actuales">Copiar enlace con filtros</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="mandates" role="tablist" aria-label="Mandato">
+    <button role="tab" class="mandate" data-m="all"><span class="m-k">Todos los mandatos</span><span class="m-d">Base completa con filtros</span><b class="m-n" data-count="all">–</b></button>
+    <button role="tab" class="mandate" data-m="sub5m"><span class="m-k">Ventas &lt; USD 5 M</span><span class="m-d">Plan B · SBA · coinversionistas</span><b class="m-n" data-count="sub5m">–</b></button>
+    <button role="tab" class="mandate" data-m="sherry"><span class="m-k">Ventas USD 5–25 M</span><span class="m-d">Sherry Ventures</span><b class="m-n" data-count="sherry">–</b></button>
+  </section>
+
+  <button class="btn filters-toggle" id="filtersToggle" type="button" aria-expanded="false" aria-controls="filters">Filtros <span id="nActive"></span></button>
+  <section class="filters" id="filters" aria-label="Filtros">
+    <div class="f-row">
+      <div class="f-group"><span class="f-label">Ubicación</span><div class="chips" data-f="loc">
+        <button data-v="">Todas</button><button data-v="tx">Texas</button><button data-v="austin">Austin</button><button data-v="fl">Florida</button><button data-v="otros">Otros</button></div></div>
+      <div class="f-group"><span class="f-label">Tipo de flujo <i class="hint" title="SDE, EBITDA, Cash Flow y Profits no son equivalentes: nunca se promedian juntos.">?</i></span><div class="chips" data-f="flow">
+        <button data-v="">Todos</button><button data-v="EBITDA"><i class="shape s-EBITDA"></i>EBITDA</button><button data-v="SDE"><i class="shape s-SDE"></i>SDE</button><button data-v="Cash Flow"><i class="shape s-CF"></i>Cash Flow</button><button data-v="Profits"><i class="shape s-Profits"></i>Profits</button></div></div>
+      <div class="f-group"><span class="f-label">Tier (Sherry)</span><div class="chips" data-f="tier" data-multi="1">
+        <button data-v="A">A</button><button data-v="B">B</button><button data-v="C">C</button></div></div>
+    </div>
+    <div class="f-row">
+      <label class="f-group"><span class="f-label">Industria</span><select id="f-ind"><option value="">Todas</option></select></label>
+      <label class="f-group sm"><span class="f-label">Ventas mín. (USD M)</span><input id="f-rmin" type="number" inputmode="decimal" min="0" step="0.5" placeholder="0"></label>
+      <label class="f-group sm"><span class="f-label">Ventas máx. (USD M)</span><input id="f-rmax" type="number" inputmode="decimal" min="0" step="0.5" placeholder="sin tope"></label>
+      <label class="f-group sm"><span class="f-label">Múltiplo máx. (×)</span><input id="f-mmax" type="number" inputmode="decimal" min="0" step="0.5" placeholder="sin tope"></label>
+      <label class="f-group sm"><span class="f-label">Margen mín. (%)</span><input id="f-gmin" type="number" inputmode="decimal" min="0" step="1" placeholder="0"></label>
+    </div>
+    <div class="f-row">
+      <label class="f-group"><span class="f-label">Palancas IA (costos + ventas)</span><select id="f-ia">
+        <option value="">Todas</option><option value="doc">Con palancas documentadas</option><option value="alto">Puntaje IA alto (≥4/5 o ≥18/25)</option></select></label>
+      <label class="f-group"><span class="f-label">Pre-due diligence</span><select id="f-predd">
+        <option value="">Todos los estados</option><option value="public_pre_dd">Pre-DD pública lista (top 16)</option><option value="pending">Pendiente</option></select></label>
+      <label class="f-group sm"><span class="f-label">Score pre-DD mín.</span><input id="f-smin" type="number" inputmode="numeric" min="0" max="100" step="5" placeholder="0"></label>
+      <label class="f-group"><span class="f-label">Verificación</span><select id="f-ver">
+        <option value="">Activas (verificadas 11-dic + base)</option><option value="today">Solo verificadas 11-dic-2026</option><option value="auto">Solo nuevas automáticas (sin verificar)</option><option value="all">Todo: automáticas, muertas, en oferta y descartadas</option></select></label>
+      <label class="f-group grow"><span class="f-label">Buscar</span><input id="f-q" type="search" placeholder="Negocio, ciudad, broker o portal" autocomplete="off"></label>
+    </div>
+    <div class="f-actions"><div class="active-chips" id="activeChips"></div><button class="btn ghost" id="clear" type="button">Limpiar filtros</button></div>
+  </section>
+
+  <section class="kpis" id="kpis" aria-live="polite"></section>
+  <p class="insight" id="insight"></p>
+
+  <section class="charts">
+    <article class="card chart">
+      <header><h2>Múltiplo vs. margen por tipo de flujo</h2><span class="badge">Fichas activas de la vista</span></header>
+      <div class="legend" id="legend"></div>
+      <div id="scatter" class="scatter"></div>
+      <footer id="scatterNote"></footer>
+    </article>
+    <article class="card chart">
+      <header><h2>Oportunidades por industria</h2><span class="badge">Clic para filtrar</span></header>
+      <div id="bars"></div>
+      <footer id="barsNote"></footer>
+    </article>
+  </section>
+
+  <section class="card list">
+    <header class="list-h"><h2 id="listTitle">Oportunidades</h2>
+      <label class="sort"><span>Ordenar por</span><select id="sort">
+        <option value="rank">Prioridad (pre-DD, tier, score)</option><option value="revenue">Ventas</option><option value="flow_value">Flujo publicado</option>
+        <option value="multiple_asc">Múltiplo (menor primero)</option><option value="margin_pct">Margen</option><option value="asking_price">Precio</option><option value="title">Nombre</option></select></label>
+    </header>
+    <div class="table-wrap"><table id="table">
+      <thead><tr>
+        <th data-s="title">Negocio</th><th>Mandato</th><th data-s="rank">Tier · Score</th><th data-s="revenue" class="r">Ventas</th>
+        <th data-s="flow_value" class="r">Flujo publicado</th><th data-s="multiple_asc" class="r">Múltiplo</th><th data-s="margin_pct" class="r">Margen</th><th data-s="asking_price" class="r">Precio</th><th>Estado</th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+    </table></div>
+    <div class="more"><button class="btn ghost" id="more" type="button">Ver más</button></div>
+  </section>
+
+  <footer class="foot">Fuentes: fichas públicas de cada portal (enlace en cada negocio). Múltiplo = precio ÷ flujo publicado; margen = flujo ÷ ventas. Ninguna empresa está habilitada para oferta, IOI o LOI sin CIM, estados financieros y add-backs bajo NDA. Mesa de Estrategia.</footer>
+</main>
+
+<div class="scrim" id="scrim" hidden></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="dTitle" hidden></aside>
+<div class="tip" id="tip" role="tooltip" hidden></div>
+<div class="toast" id="toast" hidden></div>
+<script src="./app.js?v=2026-12-11"></script>
+</body>
+</html>

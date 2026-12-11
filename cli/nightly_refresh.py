@@ -23,13 +23,13 @@ MAX_NEW=150
 STATES=set('AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split())
 CATEGORIES={'hvac':'HVAC','plumbing':'Plumbing','landscaping':'Landscaping','cleaning':'Cleaning Services','restaurant':'Restaurant','ecommerce':'E-commerce','saas':'SaaS','auto_repair':'Auto Repair','dental':'Dental Practice','med_spa':'Med Spa','insurance':'Insurance Agency','accounting':'Accounting','manufacturing':'Manufacturing','retail':'Retail','home_services':'Home Services'}
 
-def request_json(url, payload=None, token=None):
+def request_json(url, payload=None, token=None, max_time=45):
     import subprocess
     settings=['url = '+json.dumps(url),'header = "Accept: application/json"']
     if payload is not None:settings+=['header = "Content-Type: application/json"','data = '+json.dumps(json.dumps(payload))]
     if token:settings+=['header = '+json.dumps('Authorization: Bearer '+token)]
     for attempt in range(3):
-        result=subprocess.run(['/usr/bin/curl','--silent','--show-error','--max-time','45','--config','-','--write-out','\n%{http_code}'],input='\n'.join(settings),capture_output=True,text=True,timeout=55)
+        result=subprocess.run(['/usr/bin/curl','--silent','--show-error','--max-time',str(max_time),'--config','-','--write-out','\n%{http_code}'],input='\n'.join(settings),capture_output=True,text=True,timeout=max_time+10)
         body,_,status=result.stdout.rpartition('\n')
         if not result.returncode and status.isdigit() and 200<=int(status)<300:
             if len(body)>30_000_000:raise ValueError('fuente excede 30 MB')
@@ -37,14 +37,37 @@ def request_json(url, payload=None, token=None):
         if status not in ('502','503','504') or attempt==2:raise RuntimeError('HTTP '+(status or 'sin respuesta')+' · curl '+str(result.returncode))
         time.sleep(2**attempt)
 
-def get_json(url):return request_json(url)
+def get_json(url,max_time=45):return request_json(url,max_time=max_time)
+
+def parse_utc(value):
+    """Fecha ISO (con o sin zona, con 'Z', solo fecha) -> datetime aware en UTC; None si falta o es inválida.
+
+    Las fechas sin zona del feed se asumen en UTC. Así nunca se restan fechas naive y aware
+    (TypeError que tumbó el refresh nocturno desde el 17-nov-2026).
+    """
+    if value is None or isinstance(value,bool):return None
+    if isinstance(value,datetime):parsed=value
+    else:
+        text=str(value).strip()
+        if not text:return None
+        if text[-1] in 'Zz':text=text[:-1]+'+00:00'
+        try:parsed=datetime.fromisoformat(text)
+        except ValueError:return None
+    if parsed.tzinfo is None:parsed=parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
 
 def bogota_day(value):
-    try:
-        parsed=datetime.fromisoformat(str(value).replace('Z','+00:00'))
-        if parsed.tzinfo is None:return None
-        return int((parsed.timestamp()-5*3600)//86400)
-    except (ValueError,TypeError):return None
+    parsed=parse_utc(value)
+    if parsed is None:return None
+    return int((parsed.timestamp()-5*3600)//86400)
+
+def latest_observed(rows):
+    """Última fecha last_seen válida del feed, siempre aware en UTC (o None)."""
+    return max((d for d in (parse_utc(r.get('last_seen')) for r in rows if isinstance(r,dict)) if d is not None),default=None)
+
+def source_is_stale(latest,now,hours=72):
+    now=parse_utc(now)
+    return latest is None or now is None or (now-latest).total_seconds()>hours*3600
 
 def current_receipt(receipt,day):
     run=receipt.get('run',{})
@@ -103,7 +126,8 @@ def build_batch(rows,current):
     old_import={d.get('external_id'):d.get('source_imported_at','') for d in current.get('deals',[]) if d.get('source')=='dealledger'}
     updates.sort(key=lambda r:old_import.get(r['external_id'],''))
     new=[r for r in observed if r['source_url'] not in existing and r['external_id'] not in own]
-    new.sort(key=lambda r:(str(r['first_seen_at'] or ''),str(r['last_seen_at'] or '')),reverse=True)
+    epoch=datetime(1970,1,1,tzinfo=timezone.utc)
+    new.sort(key=lambda r:(parse_utc(r['first_seen_at']) or epoch,parse_utc(r['last_seen_at']) or epoch),reverse=True)
     selected_new=new[:MAX_NEW]
     batch=updates[:250-len(selected_new)]+selected_new
     return batch,dict(feed_rows=len(rows),normalized_rows=len(observed),new_candidates=len(new),new_selected=len(selected_new),existing_checked=len(updates[:250-len(selected_new)]),not_in_batch=max(0,len(observed)-len(batch)),coverage='partial',daily_new_limit=MAX_NEW,batch_limit=250,quarantined=sum(quarantine.values()),quarantine_reasons=dict(quarantine))
@@ -151,15 +175,15 @@ def main():
                     receipt.write_text(json.dumps(dict(bogota_day=day,run=prior,total_verified=len(current['deals']),recovered=True)))
                     print(json.dumps({'status':'recovered','total_verified':len(current['deals']),'run_id':prior['id']}));return 0
 
-            rows=json.loads(opt.fixture.read_text()) if opt.fixture else get_json(FEED)
+            rows=json.loads(opt.fixture.read_text()) if opt.fixture else get_json(FEED,max_time=120)
             if not isinstance(rows,list) or len(rows)<10:raise ValueError('fuente vacía o incompleta')
             normalized,coverage=build_batch(rows,current)
             raw_ids={str(r.get('id')) for r in rows}
             run['absent_from_feed']=sum(1 for d in current['deals'] if d.get('source')=='dealledger' and d.get('external_id') not in raw_ids)
             run.update(coverage)
-            latest_seen=max((str(r.get('last_seen') or '') for r in rows),default='')
-            latest_date=datetime.fromisoformat(latest_seen.replace('Z','+00:00')) if latest_seen else None
-            source_stale=not latest_date or (now-latest_date).total_seconds()>72*3600
+            latest_date=latest_observed(rows)
+            latest_seen=latest_date.isoformat() if latest_date else ''
+            source_stale=source_is_stale(latest_date,now)
             run['sources']=[dict(source='dealledger',status='stale' if source_stale else 'success',last_observed_at=latest_seen,feed_rows=len(rows),normalized_rows=coverage['normalized_rows'],error='Exportación con más de 72 horas: nuevas incorporaciones suspendidas.' if source_stale else '')]
             if source_stale and not opt.fixture:normalized=[]
             if not opt.fixture:
