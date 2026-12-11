@@ -14,7 +14,7 @@ run_worker_first = ["/api/*"]
 [[d1_databases]]
 binding = "DB"
 database_name = "bizacq-plataforma"
-database_id = "REEMPLAZAR_CON_ID_DE_D1"
+database_id = "61c4aa5b-fb21-4057-a881-357dad8dc1c4"
 
 # Ingesta por pasos: cada disparo procesa UNA página de una fuente (cabe en el límite de CPU del plan gratuito).
 # 10:00–11:50 UTC = 5:00–6:50 a. m. hora Bogotá, cada 10 minutos (12 disparos; hoy se usan 9).
